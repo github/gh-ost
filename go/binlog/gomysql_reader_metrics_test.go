@@ -159,6 +159,17 @@ func TestStreamRowsEventMetrics(t *testing.T) {
 					})
 					require.Empty(t, commit, "transaction boundaries must not forward DML")
 					require.Equal(t, int64(220), reader.LastTrxCoords.(*mysql.FileBinlogCoordinates).LogPos)
+					if tt.relevant {
+						require.Equal(t, []float64{1}, emit.histograms["transaction_num_row_events"])
+					} else {
+						require.Empty(t, emit.histograms["transaction_num_row_events"])
+					}
+					if decoded {
+						require.Equal(t, []float64{2}, emit.histograms["transaction_num_rows"])
+					} else {
+						require.Empty(t, emit.histograms["transaction_num_rows"])
+					}
+					require.False(t, reader.transactionRowsUnknown)
 				})
 			}
 		})

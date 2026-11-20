@@ -217,13 +217,16 @@ func RecordBinlogRowsInEvent(emit Emitter, tableName string, rowCount int64) {
 }
 
 // RecordBinlogTransactionSize emits row-event and row counts for a completed transaction
-// on relevant (consumed) tables.
-func RecordBinlogTransactionSize(emit Emitter, numRowEvents, numRows int64) {
+// on relevant (consumed) tables. Row counts are emitted only when all relevant
+// event payloads were decoded; zero rows and an unknown count are distinct.
+func RecordBinlogTransactionSize(emit Emitter, numRowEvents, numRows int64, rowsKnown bool) {
 	if emit == nil || numRowEvents <= 0 || numRows < 0 {
 		return
 	}
 	emit.Histogram("transaction_num_row_events", float64(numRowEvents))
-	emit.Histogram("transaction_num_rows", float64(numRows))
+	if rowsKnown {
+		emit.Histogram("transaction_num_rows", float64(numRows))
+	}
 }
 
 // RecordGTIDTransactionLengthBytes emits the transaction length from a GTID event (MySQL 8.0.2+).
@@ -242,7 +245,8 @@ func RecordUnfilteredCommitGroupSize(emit Emitter, size float64) {
 	emit.Gauge("unfiltered_commit_group_size", size)
 }
 
-// RecordBinlogStreamerBlockedOnOutChannel emits time spent blocked sending rows to the events channel.
+// RecordBinlogStreamerBlockedOnOutChannel emits elapsed row delivery-loop time,
+// including entry construction and channel sends, for successfully forwarded rows.
 func RecordBinlogStreamerBlockedOnOutChannel(emit Emitter, d time.Duration) {
 	if emit == nil || d < 0 {
 		return

@@ -55,6 +55,7 @@ type GoMySQLReader struct {
 	// Per-transaction counters for relevant (consumed) row events, flushed at transaction boundaries.
 	transactionRowEventTotal int64
 	transactionRowTotal      int64
+	transactionRowsUnknown   bool
 	previousLastCommitted    int64
 }
 
@@ -131,9 +132,10 @@ func (gmr *GoMySQLReader) flushTransactionMetrics() {
 		return
 	}
 	emit := gmr.migrationContext.Metrics
-	metrics.RecordBinlogTransactionSize(emit, gmr.transactionRowEventTotal, gmr.transactionRowTotal)
+	metrics.RecordBinlogTransactionSize(emit, gmr.transactionRowEventTotal, gmr.transactionRowTotal, !gmr.transactionRowsUnknown)
 	gmr.transactionRowEventTotal = 0
 	gmr.transactionRowTotal = 0
+	gmr.transactionRowsUnknown = false
 }
 
 func (gmr *GoMySQLReader) onGTIDEvent(gtidEvent gomysql.BinlogGTIDEvent) {
@@ -181,6 +183,8 @@ func (gmr *GoMySQLReader) handleRowsEvent(ev *replication.BinlogEvent, rowsEvent
 			metrics.RecordBinlogRowsConsumed(emit, tableName, eventType, rowCount)
 			metrics.RecordBinlogRowsInEvent(emit, tableName, rowCount)
 			gmr.transactionRowTotal += rowCount
+		} else {
+			gmr.transactionRowsUnknown = true
 		}
 	}
 
@@ -219,7 +223,7 @@ func (gmr *GoMySQLReader) handleRowsEvent(ev *replication.BinlogEvent, rowsEvent
 		// In reality, reads will be synchronous
 		entriesChannel <- binlogEntry
 	}
-	if relevant {
+	if relevant && len(rowsEvent.Rows) > 0 {
 		metrics.RecordBinlogStreamerBlockedOnOutChannel(emit, time.Since(beforeChannel))
 	}
 	return nil

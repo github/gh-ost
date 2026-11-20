@@ -498,7 +498,7 @@ func TestRecordBinlogTransactionMetrics(t *testing.T) {
 	spy := &histogramSpy{}
 	gaugeSpy := &gaugeSpy{}
 
-	RecordBinlogTransactionSize(spy, 3, 10)
+	RecordBinlogTransactionSize(spy, 3, 10, true)
 	RecordGTIDTransactionLengthBytes(spy, 4096)
 	RecordUnfilteredCommitGroupSize(gaugeSpy, 5)
 	RecordBinlogStreamerBlockedOnOutChannel(spy, 25*time.Millisecond)
@@ -526,8 +526,8 @@ func TestRecordBinlogTransactionMetrics(t *testing.T) {
 }
 
 func TestRecordBinlogTransactionMetricsNilSafe(t *testing.T) {
-	RecordBinlogTransactionSize(nil, 1, 1)
-	RecordBinlogTransactionSize(&histogramSpy{}, 0, 1)
+	RecordBinlogTransactionSize(nil, 1, 1, true)
+	RecordBinlogTransactionSize(&histogramSpy{}, 0, 1, true)
 	RecordGTIDTransactionLengthBytes(nil, 100)
 	RecordGTIDTransactionLengthBytes(&histogramSpy{}, 0)
 	RecordUnfilteredCommitGroupSize(nil, 1)
