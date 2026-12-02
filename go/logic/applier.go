@@ -1005,7 +1005,7 @@ func (apl *Applier) CreateChangelogTable() error {
 	query := fmt.Sprintf(`create /* gh-ost */ table %s.%s (
 			id bigint unsigned auto_increment,
 			last_update timestamp not null DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-			hint varchar(64) charset ascii not null,
+			hint varchar(64) charset latin1 collate latin1_bin not null,
 			value varchar(4096) charset ascii not null,
 			primary key(id),
 			unique key hint_uidx(hint)
