@@ -153,8 +153,8 @@ func TestStreamEventsGTIDMetrics(t *testing.T) {
 				transactionRowTotal:      3,
 				previousLastCommitted:    4,
 			}
-			// Repeat the event to check that flushed counters and the same
-			// MySQL commit group are not emitted again.
+			// New GTIDs discard incomplete counters; repeated metadata still
+			// emits length without duplicating the same commit-group gauge.
 			for i := 0; i < 2; i++ {
 				require.NoError(t, streamer.AddEventToStreamer(&replication.BinlogEvent{
 					Event: tt.event,
@@ -167,8 +167,8 @@ func TestStreamEventsGTIDMetrics(t *testing.T) {
 			}, nil)
 			require.NoError(t, err)
 			require.Equal(t, tt.wantGTID, reader.GetCurrentBinlogCoordinates().(*mysql.GTIDBinlogCoordinates).GTIDSet.String())
-			require.Equal(t, []float64{2}, emit.histograms["transaction_num_row_events"])
-			require.Equal(t, []float64{3}, emit.histograms["transaction_num_rows"])
+			require.Empty(t, emit.histograms["transaction_num_row_events"])
+			require.Empty(t, emit.histograms["transaction_num_rows"])
 			require.Equal(t, tt.wantTransactionLength, emit.histograms["gtid_event_transaction_length_bytes"])
 			require.Equal(t, tt.wantCommitGroupSize, emit.gauges["unfiltered_commit_group_size"])
 			require.Zero(t, reader.transactionRowEventTotal)

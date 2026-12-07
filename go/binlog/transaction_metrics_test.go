@@ -50,6 +50,57 @@ func newTransactionMetricsSpy() *binlogMetricsSpy {
 	return &binlogMetricsSpy{Emitter: metrics.Noop, histograms: make(map[string][]float64)}
 }
 
+func TestTransactionMetricsCompleteAtXID(t *testing.T) {
+	for _, useGTIDs := range []bool{false, true} {
+		name := "file"
+		if useGTIDs {
+			name = "GTID"
+		}
+		t.Run(name, func(t *testing.T) {
+			reader := metricsTestReader(useGTIDs)
+			defer reader.migrationContext.CancelContext()
+			emit := newTransactionMetricsSpy()
+			reader.migrationContext.Metrics = emit
+			gtid := func(gno int64) *replication.BinlogEvent {
+				return &replication.BinlogEvent{Header: &replication.EventHeader{EventType: replication.GTID_EVENT, LogPos: 100}, Event: &replication.GTIDEvent{SID: make([]byte, 16), GNO: gno}}
+			}
+			streamTransactionMetricsEvents(t, reader, gtid(1), metricRows("testing", 2, replication.WRITE_ROWS_EVENTv1), metricXID())
+			require.Equal(t, []float64{1}, emit.histograms["transaction_num_row_events"])
+			require.Equal(t, []float64{2}, emit.histograms["transaction_num_rows"])
+			streamTransactionMetricsEvents(t, reader, gtid(2))
+			require.Equal(t, []float64{1}, emit.histograms["transaction_num_row_events"])
+			require.Equal(t, []float64{2}, emit.histograms["transaction_num_rows"])
+
+			// An incomplete transaction, including an unknown payload, is replayed.
+			streamTransactionMetricsEvents(t, reader, metricRows("testing", 0, replication.WRITE_ROWS_EVENTv1), metricRows("testing", 3, replication.WRITE_ROWS_EVENTv1))
+			streamTransactionMetricsEvents(t, reader, gtid(2))
+			require.Zero(t, reader.transactionRowEventTotal)
+			require.Zero(t, reader.transactionRowTotal)
+			require.False(t, reader.transactionRowsUnknown)
+			streamTransactionMetricsEvents(t, reader, metricRows("testing", 3, replication.WRITE_ROWS_EVENTv1), metricXID())
+			require.Equal(t, []float64{1, 1}, emit.histograms["transaction_num_row_events"])
+			require.Equal(t, []float64{2, 3}, emit.histograms["transaction_num_rows"])
+		})
+	}
+}
+
+func TestFilePositionGTIDMetadata(t *testing.T) {
+	for _, kind := range []replication.EventType{replication.GTID_EVENT, replication.ANONYMOUS_GTID_EVENT} {
+		t.Run(kind.String(), func(t *testing.T) {
+			reader := metricsTestReader(false)
+			defer reader.migrationContext.CancelContext()
+			emit := newTransactionMetricsSpy()
+			reader.migrationContext.Metrics = emit
+			// A missing SID would fail GTIDNext; file positioning must only read metadata.
+			event := &replication.BinlogEvent{Header: &replication.EventHeader{EventType: kind, LogPos: 123, EventSize: 42}, Event: &replication.GTIDEvent{TransactionLength: 512}}
+			streamTransactionMetricsEvents(t, reader, event)
+			require.Equal(t, []float64{512}, emit.histograms["gtid_event_transaction_length_bytes"])
+			require.Equal(t, "mysql-bin.000001:123", reader.GetCurrentBinlogCoordinates().String())
+			require.Nil(t, reader.LastTrxCoords)
+		})
+	}
+}
+
 func TestTransactionRowCountCompleteness(t *testing.T) {
 	known := metricRows("testing", 4, replication.UPDATE_ROWS_EVENTv1)
 	unknown := metricRows("testing", 0, replication.WRITE_ROWS_EVENTv1)
