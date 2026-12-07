@@ -118,7 +118,7 @@ func TestStreamRowsEventMetrics(t *testing.T) {
 						Event:  rows,
 					})
 					wantCounts := []binlogMetricCount{
-						{"binlog_events", 1, []string{"type:processed", "table:" + tt.table}},
+						{"binlog_events", 1, []string{"type:processed"}},
 					}
 					if tt.relevant {
 						wantCounts = append(wantCounts, binlogMetricCount{
@@ -127,7 +127,7 @@ func TestStreamRowsEventMetrics(t *testing.T) {
 						require.Equal(t, int64(1), reader.transactionRowEventTotal)
 					} else {
 						wantCounts = append(wantCounts, binlogMetricCount{
-							"binlog_events", 1, []string{"type:filtered", "table:" + tt.table},
+							"binlog_events", 1, []string{"type:filtered"},
 						})
 						require.Zero(t, reader.transactionRowEventTotal)
 					}

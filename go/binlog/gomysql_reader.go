@@ -175,10 +175,10 @@ func (gmr *GoMySQLReader) handleRowsEvent(ev *replication.BinlogEvent, rowsEvent
 	tableName := string(rowsEvent.Table.Table)
 	eventType := dml.EventTypeTag()
 	emit := gmr.migrationContext.Metrics
-	metrics.RecordBinlogRowsEventProcessed(emit, tableName)
+	metrics.RecordBinlogRowsEventProcessed(emit)
 	relevant := gmr.isRelevantTable(databaseName, tableName)
 	if !relevant {
-		metrics.RecordBinlogRowsEventFiltered(emit, tableName)
+		metrics.RecordBinlogRowsEventFiltered(emit)
 	} else {
 		metrics.RecordBinlogRowsEventConsumed(emit, tableName, eventType)
 		gmr.transactionRowEventTotal++

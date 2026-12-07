@@ -438,8 +438,8 @@ func TestRecordSleepNilSafe(t *testing.T) {
 func TestRecordBinlogRowsEventMetrics(t *testing.T) {
 	spy := &histogramSpy{}
 
-	RecordBinlogRowsEventProcessed(spy, "orders")
-	RecordBinlogRowsEventFiltered(spy, "other_table")
+	RecordBinlogRowsEventProcessed(spy)
+	RecordBinlogRowsEventFiltered(spy)
 	RecordBinlogRowsEventConsumed(spy, "orders", "delete")
 	RecordBinlogRowsConsumed(spy, "orders", "delete", 1)
 	RecordBinlogRowsInEvent(spy, "orders", 1)
@@ -449,8 +449,8 @@ func TestRecordBinlogRowsEventMetrics(t *testing.T) {
 		value int64
 		tags  []string
 	}{
-		{"binlog_events", 1, []string{"type:processed", "table:orders"}},
-		{"binlog_events", 1, []string{"type:filtered", "table:other_table"}},
+		{"binlog_events", 1, []string{"type:processed"}},
+		{"binlog_events", 1, []string{"type:filtered"}},
 		{"binlog_events", 1, []string{"type:consumed", "table:orders", "binlog_event_type:delete"}},
 		{"binlog_rows", 1, []string{"type:consumed", "table:orders", "binlog_event_type:delete"}},
 	}
@@ -473,12 +473,26 @@ func TestRecordBinlogRowsEventMetrics(t *testing.T) {
 	}
 }
 
+func TestTableTag(t *testing.T) {
+	for name, want := range map[string]string{
+		"orders":      "table:orders",
+		"_orders_ghc": "table:_orders_ghc",
+		"a,b|c":       "table:a%2Cb%7Cc",
+		"a\nb\rc":     "table:a%0Ab%0Dc",
+		"50%":         "table:50%25",
+		"a%2Cb":       "table:a%252Cb", // distinct from "a,b"
+		"key:value":   "table:key:value",
+	} {
+		if got := tableTag(name); got != want {
+			t.Fatalf("tableTag(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
 func TestRecordBinlogRowsEventMetricsNilSafe(t *testing.T) {
 	spy := &histogramSpy{}
-	RecordBinlogRowsEventProcessed(nil, "orders")
-	RecordBinlogRowsEventProcessed(spy, "")
-	RecordBinlogRowsEventFiltered(nil, "orders")
-	RecordBinlogRowsEventFiltered(spy, "")
+	RecordBinlogRowsEventProcessed(nil)
+	RecordBinlogRowsEventFiltered(nil)
 	RecordBinlogRowsEventConsumed(nil, "orders", "insert")
 	RecordBinlogRowsEventConsumed(spy, "", "insert")
 	RecordBinlogRowsEventConsumed(spy, "orders", "")

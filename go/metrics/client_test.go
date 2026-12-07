@@ -6,8 +6,11 @@
 package metrics
 
 import (
+	"net"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestNewClient_NoAddr_ReturnsNoopSingleton(t *testing.T) {
@@ -54,4 +57,32 @@ func mergeTagSlices(global, perCall []string) []string {
 	}
 	out := make([]string, 0, len(global)+len(perCall))
 	return append(append(out, global...), perCall...)
+}
+
+// Reserved characters in table names must not split or inject tags on the wire.
+func TestBinlogTableTagOnWire(t *testing.T) {
+	conn, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	c, err := NewClient(conn.LocalAddr().String(), nil, "gh_ost.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	RecordBinlogRowsEventConsumed(c, "a,b:x|c", "insert")
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	buf := make([]byte, 1024)
+	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	n, _, err := conn.ReadFrom(buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "gh_ost.binlog_events:1|c|#type:consumed,table:a%2Cb:x%7Cc,binlog_event_type:insert"
+	if got := strings.TrimSpace(string(buf[:n])); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
 }
