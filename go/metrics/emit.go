@@ -259,14 +259,6 @@ func RecordGTIDTransactionLengthBytes(emit Emitter, length uint64) {
 	emit.Histogram("gtid_event_transaction_length_bytes", float64(length))
 }
 
-// RecordUnfilteredCommitGroupSize emits the parallel replication commit group size from a GTID event.
-func RecordUnfilteredCommitGroupSize(emit Emitter, size float64) {
-	if emit == nil || size < 0 {
-		return
-	}
-	emit.Gauge("unfiltered_commit_group_size", size)
-}
-
 // RecordBinlogStreamerBlockedOnOutChannel emits elapsed row delivery-loop time,
 // including entry construction and channel sends, for successfully forwarded rows.
 func RecordBinlogStreamerBlockedOnOutChannel(emit Emitter, d time.Duration) {

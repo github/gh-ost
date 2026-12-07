@@ -108,8 +108,6 @@ func TestStreamEventsGTIDMetrics(t *testing.T) {
 		event                 replication.Event
 		wantGTID              string
 		wantTransactionLength []float64
-		wantCommitGroupSize   []float64
-		wantLastCommitted     int64
 	}{
 		{
 			name: "MySQL",
@@ -122,16 +120,13 @@ func TestStreamEventsGTIDMetrics(t *testing.T) {
 			},
 			wantGTID:              "00000000-0000-0000-0000-000000000000:1",
 			wantTransactionLength: []float64{128, 128},
-			wantCommitGroupSize:   []float64{3},
-			wantLastCommitted:     5,
 		},
 		{
 			name: "MariaDB",
 			event: &replication.MariadbGTIDEvent{
 				GTID: gomysql.MariadbGTID{DomainID: 0, ServerID: 1, SequenceNumber: 1},
 			},
-			wantGTID:          "0-1-1",
-			wantLastCommitted: 4,
+			wantGTID: "0-1-1",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -151,10 +146,9 @@ func TestStreamEventsGTIDMetrics(t *testing.T) {
 				currentCoordinatesMutex:  &sync.Mutex{},
 				transactionRowEventTotal: 2,
 				transactionRowTotal:      3,
-				previousLastCommitted:    4,
 			}
 			// New GTIDs discard incomplete counters; repeated metadata still
-			// emits length without duplicating the same commit-group gauge.
+			// emits length, and no GTID gauge is emitted.
 			for i := 0; i < 2; i++ {
 				require.NoError(t, streamer.AddEventToStreamer(&replication.BinlogEvent{
 					Event: tt.event,
@@ -170,10 +164,9 @@ func TestStreamEventsGTIDMetrics(t *testing.T) {
 			require.Empty(t, emit.histograms["transaction_num_row_events"])
 			require.Empty(t, emit.histograms["transaction_num_rows"])
 			require.Equal(t, tt.wantTransactionLength, emit.histograms["gtid_event_transaction_length_bytes"])
-			require.Equal(t, tt.wantCommitGroupSize, emit.gauges["unfiltered_commit_group_size"])
+			require.Empty(t, emit.gauges)
 			require.Zero(t, reader.transactionRowEventTotal)
 			require.Zero(t, reader.transactionRowTotal)
-			require.Equal(t, tt.wantLastCommitted, reader.previousLastCommitted)
 		})
 	}
 }

@@ -510,11 +510,9 @@ func TestRecordBinlogRowsEventMetricsNilSafe(t *testing.T) {
 
 func TestRecordBinlogTransactionMetrics(t *testing.T) {
 	spy := &histogramSpy{}
-	gaugeSpy := &gaugeSpy{}
 
 	RecordBinlogTransactionSize(spy, 3, 10, true)
 	RecordGTIDTransactionLengthBytes(spy, 4096)
-	RecordUnfilteredCommitGroupSize(gaugeSpy, 5)
 	RecordBinlogStreamerBlockedOnOutChannel(spy, 25*time.Millisecond)
 
 	if len(spy.names) != 4 {
@@ -534,9 +532,6 @@ func TestRecordBinlogTransactionMetrics(t *testing.T) {
 			t.Fatalf("[%d] got %s=%v, want %s=%v", i, spy.names[i], spy.values[i], want.name, want.value)
 		}
 	}
-	if len(gaugeSpy.names) != 1 || gaugeSpy.names[0] != "unfiltered_commit_group_size" || gaugeSpy.values[0] != 5 {
-		t.Fatalf("got gauge %#v values %#v", gaugeSpy.names, gaugeSpy.values)
-	}
 }
 
 func TestRecordBinlogTransactionMetricsNilSafe(t *testing.T) {
@@ -544,8 +539,6 @@ func TestRecordBinlogTransactionMetricsNilSafe(t *testing.T) {
 	RecordBinlogTransactionSize(&histogramSpy{}, 0, 1, true)
 	RecordGTIDTransactionLengthBytes(nil, 100)
 	RecordGTIDTransactionLengthBytes(&histogramSpy{}, 0)
-	RecordUnfilteredCommitGroupSize(nil, 1)
-	RecordUnfilteredCommitGroupSize(&gaugeSpy{}, -1)
 	RecordBinlogStreamerBlockedOnOutChannel(nil, time.Second)
 	RecordBinlogStreamerBlockedOnOutChannel(&histogramSpy{}, -time.Second)
 }

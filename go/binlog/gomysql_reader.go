@@ -56,7 +56,6 @@ type GoMySQLReader struct {
 	transactionRowEventTotal int64
 	transactionRowTotal      int64
 	transactionRowsUnknown   bool
-	previousLastCommitted    int64
 }
 
 func NewGoMySQLReader(migrationContext *base.MigrationContext, rowsEventFilters ...RowsEventFilterFunc) *GoMySQLReader {
@@ -148,7 +147,7 @@ func (gmr *GoMySQLReader) onGTIDEvent(gtidEvent gomysql.BinlogGTIDEvent) {
 	gmr.resetTransactionMetrics()
 
 	// Both flavors mark transaction boundaries, but only MySQL GTID events
-	// provide transaction length and parallel replication sequence numbers.
+	// provide transaction length.
 	event, ok := gtidEvent.(*replication.GTIDEvent)
 	if !ok {
 		return
@@ -158,10 +157,6 @@ func (gmr *GoMySQLReader) onGTIDEvent(gtidEvent gomysql.BinlogGTIDEvent) {
 	if event.TransactionLength > 0 {
 		metrics.RecordGTIDTransactionLengthBytes(emit, event.TransactionLength)
 	}
-	if event.LastCommitted != gmr.previousLastCommitted {
-		metrics.RecordUnfilteredCommitGroupSize(emit, float64(event.SequenceNumber-event.LastCommitted))
-	}
-	gmr.previousLastCommitted = event.LastCommitted
 }
 
 func (gmr *GoMySQLReader) handleRowsEvent(ev *replication.BinlogEvent, rowsEvent *replication.RowsEvent, entriesChannel chan<- *BinlogEntry) error {
