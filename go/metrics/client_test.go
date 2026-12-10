@@ -61,6 +61,11 @@ func mergeTagSlices(global, perCall []string) []string {
 
 // Reserved characters in table names must not split or inject tags on the wire.
 func TestBinlogTableTagOnWire(t *testing.T) {
+	// The client adds tags and fields from these variables; clear them so the
+	// packet below is exact.
+	for _, name := range []string{"DD_ENTITY_ID", "DD_ENV", "DD_SERVICE", "DD_VERSION", "DD_CARDINALITY", "DATADOG_CARDINALITY"} {
+		t.Setenv(name, "")
+	}
 	conn, err := net.ListenPacket("udp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
