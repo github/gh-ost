@@ -261,11 +261,12 @@ func RecordGTIDTransactionLengthBytes(emit Emitter, length uint64) {
 
 // RecordBinlogStreamerBlockedOnOutChannel emits elapsed row delivery-loop time,
 // including entry construction and channel sends, for successfully forwarded rows.
+// Fractional milliseconds are kept: most sends take well under 1ms.
 func RecordBinlogStreamerBlockedOnOutChannel(emit Emitter, d time.Duration) {
 	if emit == nil || d < 0 {
 		return
 	}
-	emit.Histogram("binlog_streamer_blocked_on_out_channel_ms", float64(d.Milliseconds()))
+	emit.Histogram("binlog_streamer_blocked_on_out_channel_ms", float64(d)/float64(time.Millisecond))
 }
 
 // RecordSleep emits per-stage sleep/wait metrics (namespace is applied by the client):

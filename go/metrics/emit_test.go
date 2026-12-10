@@ -514,9 +514,10 @@ func TestRecordBinlogTransactionMetrics(t *testing.T) {
 	RecordBinlogTransactionSize(spy, 3, 10, true)
 	RecordGTIDTransactionLengthBytes(spy, 4096)
 	RecordBinlogStreamerBlockedOnOutChannel(spy, 25*time.Millisecond)
+	RecordBinlogStreamerBlockedOnOutChannel(spy, 900*time.Microsecond)
 
-	if len(spy.names) != 4 {
-		t.Fatalf("got %d histograms, want 4: %#v", len(spy.names), spy.names)
+	if len(spy.names) != 5 {
+		t.Fatalf("got %d histograms, want 5: %#v", len(spy.names), spy.names)
 	}
 	wantHistograms := []struct {
 		name  string
@@ -526,6 +527,7 @@ func TestRecordBinlogTransactionMetrics(t *testing.T) {
 		{"transaction_num_rows", 10},
 		{"gtid_event_transaction_length_bytes", 4096},
 		{"binlog_streamer_blocked_on_out_channel_ms", 25},
+		{"binlog_streamer_blocked_on_out_channel_ms", 0.9},
 	}
 	for i, want := range wantHistograms {
 		if spy.names[i] != want.name || spy.values[i] != want.value {
