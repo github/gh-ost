@@ -11,9 +11,12 @@ import (
 	"strings"
 )
 
+const alterColumnIdentifier = "(?:`(?:[^`]|``)+`|[^\\s`,;]+)"
+
 var (
 	sanitizeQuotesRegexp                 = regexp.MustCompile("('[^']*')")
 	renameColumnRegexp                   = regexp.MustCompile(`(?i)\bchange\s+(column\s+|)([\S]+)\s+([\S]+)\s+`)
+	renameColumnToRegexp                 = regexp.MustCompile(`(?i)^rename\s+column\s+(` + alterColumnIdentifier + `)\s+to\s+(` + alterColumnIdentifier + `)\s*;?$`)
 	dropColumnRegexp                     = regexp.MustCompile(`(?i)\bdrop\s+(column\s+|)([\S]+)$`)
 	renameTableRegexp                    = regexp.MustCompile(`(?i)\brename\s+(to|as)\s+`)
 	autoIncrementRegexp                  = regexp.MustCompile(`(?i)\bauto_increment[\s]*=[\s]*([0-9]+)`)
@@ -71,7 +74,7 @@ func (atp *AlterTableParser) tokenizeAlterStatement(alterStatement string) (toke
 			return false
 		case terminatingQuote != rune(0):
 			return false
-		case c == '\'':
+		case c == '\'' || c == '`':
 			terminatingQuote = c
 			return false
 		case c == '(':
@@ -133,6 +136,13 @@ func (atp *AlterTableParser) parseAlterToken(alterToken string) {
 	}
 }
 
+func unquoteColumnIdentifier(identifier string) string {
+	if identifier[0] == '`' {
+		return strings.ReplaceAll(identifier[1:len(identifier)-1], "``", "`")
+	}
+	return identifier
+}
+
 func (atp *AlterTableParser) ParseAlterStatement(alterStatement string) (err error) {
 	atp.alterStatementOptions = alterStatement
 	for _, alterTableRegexp := range alterTableExplicitSchemaTableRegexps {
@@ -151,9 +161,13 @@ func (atp *AlterTableParser) ParseAlterStatement(alterStatement string) (err err
 		}
 	}
 	for _, alterToken := range atp.tokenizeAlterStatement(atp.alterStatementOptions) {
-		alterToken = atp.sanitizeQuotesFromAlterStatement(alterToken)
-		atp.parseAlterToken(alterToken)
-		atp.alterTokens = append(atp.alterTokens, alterToken)
+		sanitizedToken := atp.sanitizeQuotesFromAlterStatement(alterToken)
+		if rename := renameColumnToRegexp.FindStringSubmatch(alterToken); rename != nil {
+			atp.columnRenameMap[unquoteColumnIdentifier(rename[1])] = unquoteColumnIdentifier(rename[2])
+		} else {
+			atp.parseAlterToken(sanitizedToken)
+		}
+		atp.alterTokens = append(atp.alterTokens, sanitizedToken)
 	}
 	return nil
 }
