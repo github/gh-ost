@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"runtime"
+	"strings"
 	"time"
 )
 
@@ -170,6 +171,102 @@ func cutOverOutcomeFromError(err error) string {
 		return CutOverOutcomeAbort
 	}
 	return CutOverOutcomeSuccess
+}
+
+// tableTag returns a table tag that cannot break DogStatsD tag syntax. Commas,
+// pipes, newlines and the escape character itself are percent-encoded.
+func tableTag(tableName string) string {
+	const reserved = "%,|\n\r"
+	if !strings.ContainsAny(tableName, reserved) {
+		return "table:" + tableName
+	}
+	var b strings.Builder
+	b.WriteString("table:")
+	for i := 0; i < len(tableName); i++ {
+		if c := tableName[i]; strings.IndexByte(reserved, c) >= 0 {
+			fmt.Fprintf(&b, "%%%02X", c)
+		} else {
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
+}
+
+// RecordBinlogRowsEventProcessed counts a rows event read from the binlog stream,
+// including header-only events whose row count is unknown. It is not tagged by
+// table: the stream carries every table on the server.
+func RecordBinlogRowsEventProcessed(emit Emitter) {
+	if emit == nil {
+		return
+	}
+	emit.Count("binlog_events", 1, "type:processed")
+}
+
+// RecordBinlogRowsEventFiltered counts a rows event on an unrelated table.
+// Header-only filtering leaves its row count unknown, so no rows are counted.
+// It is not tagged by table, to keep cardinality bounded.
+func RecordBinlogRowsEventFiltered(emit Emitter) {
+	if emit == nil {
+		return
+	}
+	emit.Count("binlog_events", 1, "type:filtered")
+}
+
+// RecordBinlogRowsEventConsumed counts a rows event on the original or changelog table.
+func RecordBinlogRowsEventConsumed(emit Emitter, tableName, binlogEventType string) {
+	if emit == nil || tableName == "" || binlogEventType == "" {
+		return
+	}
+	emit.Count("binlog_events", 1, "type:consumed", tableTag(tableName), "binlog_event_type:"+binlogEventType)
+}
+
+// RecordBinlogRowsConsumed counts decoded logical rows on the original or changelog
+// table. Processed and filtered row counters are intentionally not emitted: the
+// number of rows in header-only events is unknown.
+func RecordBinlogRowsConsumed(emit Emitter, tableName, binlogEventType string, rowCount int64) {
+	if emit == nil || tableName == "" || binlogEventType == "" || rowCount <= 0 {
+		return
+	}
+	emit.Count("binlog_rows", rowCount, "type:consumed", tableTag(tableName), "binlog_event_type:"+binlogEventType)
+}
+
+// RecordBinlogRowsInEvent emits gh_ost.binlog_rows_in_event for the row count in a forwarded event.
+func RecordBinlogRowsInEvent(emit Emitter, tableName string, rowCount int64) {
+	if emit == nil || tableName == "" || rowCount < 0 {
+		return
+	}
+	emit.Histogram("binlog_rows_in_event", float64(rowCount), tableTag(tableName))
+}
+
+// RecordBinlogTransactionSize emits row-event and row counts for a completed transaction
+// on relevant (consumed) tables. Row counts are emitted only when all relevant
+// event payloads were decoded; zero rows and an unknown count are distinct.
+func RecordBinlogTransactionSize(emit Emitter, numRowEvents, numRows int64, rowsKnown bool) {
+	if emit == nil || numRowEvents <= 0 || numRows < 0 {
+		return
+	}
+	emit.Histogram("transaction_num_row_events", float64(numRowEvents))
+	if rowsKnown {
+		emit.Histogram("transaction_num_rows", float64(numRows))
+	}
+}
+
+// RecordGTIDTransactionLengthBytes emits the transaction length from a GTID event (MySQL 8.0.2+).
+func RecordGTIDTransactionLengthBytes(emit Emitter, length uint64) {
+	if emit == nil || length == 0 {
+		return
+	}
+	emit.Histogram("gtid_event_transaction_length_bytes", float64(length))
+}
+
+// RecordBinlogStreamerBlockedOnOutChannel emits elapsed row delivery-loop time,
+// including entry construction and channel sends, for successfully forwarded rows.
+// Fractional milliseconds are kept: most sends take well under 1ms.
+func RecordBinlogStreamerBlockedOnOutChannel(emit Emitter, d time.Duration) {
+	if emit == nil || d < 0 {
+		return
+	}
+	emit.Histogram("binlog_streamer_blocked_on_out_channel_ms", float64(d)/float64(time.Millisecond))
 }
 
 // RecordSleep emits per-stage sleep/wait metrics (namespace is applied by the client):
