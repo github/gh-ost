@@ -187,6 +187,13 @@ func (apl *Applier) AcquireMigrationLock(ctx context.Context) error {
 		return fmt.Errorf("failed to obtain pinned connection for migration lock: %w", err)
 	}
 
+	// Keep a low global wait_timeout from closing this session between keepalive pings.
+	if _, err := conn.ExecContext(ctx, "set session wait_timeout = 120"); err != nil {
+		conn.Close()
+		lockDB.Close()
+		return fmt.Errorf("failed to set wait_timeout for migration lock %s: %w", lockName, err)
+	}
+
 	var lockResult gosql.NullInt64
 	if err := conn.QueryRowContext(ctx, `select /* gh-ost */ get_lock(?, 0)`, lockName).Scan(&lockResult); err != nil {
 		conn.Close()
