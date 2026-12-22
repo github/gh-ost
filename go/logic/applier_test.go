@@ -406,6 +406,20 @@ func (suite *ApplierTestSuite) TearDownTest() {
 	suite.Require().NoError(err)
 }
 
+func (suite *ApplierTestSuite) TestChangelogHintCollation() {
+	migrationContext := newTestMigrationContext()
+	applier := NewApplier(migrationContext)
+	applier.db = suite.db
+	suite.Require().NoError(applier.CreateChangelogTable())
+
+	var collation string
+	err := suite.db.QueryRow(`SELECT COLLATION_NAME FROM information_schema.COLUMNS
+		WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = 'hint'`,
+		migrationContext.DatabaseName, migrationContext.GetChangelogTableName()).Scan(&collation)
+	suite.Require().NoError(err)
+	suite.Equal("latin1_bin", collation, "the indexed hint must use a collation supported by MyRocks strict mode")
+}
+
 func (suite *ApplierTestSuite) TestInitDBConnections() {
 	ctx := context.Background()
 
