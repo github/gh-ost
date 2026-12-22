@@ -315,10 +315,9 @@ func (apl *Applier) AcquireMigrationLock(ctx context.Context) (err error) {
 			err = errors.Join(err, conn.Close(), lockDB.Close())
 		}
 	}()
-	if apl.migrationContext.IsMoveTablesMode() {
-		if _, err := conn.ExecContext(ctx, "set session wait_timeout = 120"); err != nil {
-			return fmt.Errorf("set %s lock wait timeout: %w", lockSubject, err)
-		}
+	// Keep a low global wait_timeout from closing this session between keepalive pings.
+	if _, err := conn.ExecContext(ctx, "set session wait_timeout = 120"); err != nil {
+		return fmt.Errorf("set %s lock wait timeout: %w", lockSubject, err)
 	}
 
 	var lockResult gosql.NullInt64

@@ -828,6 +828,44 @@ func (suite *ApplierTestSuite) TestAcquireMigrationLockFailsWhenHeld() {
 	suite.Require().Nil(applierB.migrationLockConn)
 }
 
+func (suite *ApplierTestSuite) TestAcquireMigrationLockSurvivesShortWaitTimeout() {
+	ctx := context.Background()
+
+	connectionConfig, err := getTestConnectionConfig(ctx, suite.mysqlContainer)
+	suite.Require().NoError(err)
+
+	migrationContext := newTestMigrationContext()
+	migrationContext.ApplierConnectionConfig = connectionConfig
+	suite.Require().NoError(migrationContext.SetConnectionConfig("innodb"))
+
+	var globalWaitTimeout int64
+	suite.Require().NoError(suite.db.QueryRowContext(ctx, "SELECT @@global.wait_timeout").Scan(&globalWaitTimeout))
+	_, err = suite.db.ExecContext(ctx, "SET GLOBAL wait_timeout = 1")
+	suite.Require().NoError(err)
+	defer func() {
+		_, err := suite.db.ExecContext(ctx, fmt.Sprintf("SET GLOBAL wait_timeout = %d", globalWaitTimeout))
+		suite.Assert().NoError(err)
+	}()
+
+	applier := NewApplier(migrationContext)
+	suite.Require().NoError(applier.AcquireMigrationLock(ctx))
+	defer applier.releaseMigrationLock()
+
+	var lockConnectionID int64
+	suite.Require().NoError(applier.migrationLockConn.QueryRowContext(ctx, "SELECT CONNECTION_ID()").Scan(&lockConnectionID))
+
+	// Idle past the global wait_timeout, but well short of the first keepalive ping.
+	time.Sleep(3 * time.Second)
+
+	// A failed ping is what makes the keepalive abort the migration.
+	suite.Require().NoError(applier.pingMigrationLockConn(ctx))
+
+	// The original session must still hold the lock, or a second gh-ost could start.
+	var holderID gosql.NullInt64
+	suite.Require().NoError(suite.db.QueryRowContext(ctx, "SELECT IS_USED_LOCK(?)", applier.migrationLockName).Scan(&holderID))
+	suite.Require().Equal(gosql.NullInt64{Int64: lockConnectionID, Valid: true}, holderID)
+}
+
 func (suite *ApplierTestSuite) TestMoveTablesLock() {
 	ctx := context.Background()
 	config, err := getTestConnectionConfig(ctx, suite.mysqlContainer)
