@@ -383,6 +383,26 @@ func TestMigratorValidateStatement(t *testing.T) {
 		require.Len(t, migrator.migrationContext.DroppedColumnsMap, 0)
 	})
 
+	t.Run("mysql-rename-column", func(t *testing.T) {
+		migrationContext := base.NewMigrationContext()
+		migrator := NewMigrator(migrationContext, "1.2.3")
+		require.NoError(t, migrator.parser.ParseAlterStatement("ALTER TABLE test RENAME COLUMN name TO name_backup;"))
+
+		require.ErrorContains(t, migrator.validateAlterStatement(), "--approve-renamed-columns")
+
+		migrationContext.ApproveRenamedColumns = true
+		require.NoError(t, migrator.validateAlterStatement())
+		inspector := NewInspector(migrationContext)
+		noVirtualColumns := sql.NewColumnList(nil)
+		shared, mapped := inspector.getSharedColumns(
+			sql.NewColumnList([]string{"id", "name"}),
+			sql.NewColumnList([]string{"id", "name_backup"}),
+			noVirtualColumns, noVirtualColumns, migrationContext.ColumnRenameMap,
+		)
+		require.Equal(t, []string{"id", "name"}, shared.Names())
+		require.Equal(t, []string{"id", "name_backup"}, mapped.Names())
+	})
+
 	t.Run("rename-table", func(t *testing.T) {
 		migrationContext := base.NewMigrationContext()
 		migrator := NewMigrator(migrationContext, "1.2.3")

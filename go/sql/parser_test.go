@@ -94,6 +94,12 @@ func TestParseAlterStatementNonTrivial(t *testing.T) {
 	}
 }
 
+func TestParseAlterStatementRenameColumn(t *testing.T) {
+	parser := NewParserFromAlterStatement("ADD COLUMN extra INT, ReNaMe CoLuMn `old,name` TO `new ``name`, CHANGE other other_new INT")
+	require.Equal(t, map[string]string{"old,name": "new `name", "other": "other_new"}, parser.GetNonTrivialRenames())
+	require.False(t, parser.IsRenameTable())
+}
+
 func TestTokenizeAlterStatement(t *testing.T) {
 	parser := NewAlterTableParser()
 	{
