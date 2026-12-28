@@ -1876,8 +1876,7 @@ func (apl *Applier) ApplyIterationInsertQuery() (chunkSize int64, rowsAffected i
 		apl.migrationContext.MigrationIterationRangeMaxValues.AbstractValues(),
 		apl.migrationContext.GetIteration() == 0,
 		apl.migrationContext.IsTransactionalTable(),
-		// TODO: Don't hardcode this
-		strings.HasPrefix(apl.migrationContext.ApplierMySQLVersion, "8."),
+		mysql.SupportsForShareNoWait(apl.migrationContext.ApplierMySQLVersion),
 	)
 	if err != nil {
 		return chunkSize, rowsAffected, duration, err

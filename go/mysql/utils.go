@@ -17,6 +17,7 @@ import (
 	"github.com/github/gh-ost/go/sql"
 
 	gomysql "github.com/go-sql-driver/mysql"
+	version "github.com/hashicorp/go-version"
 	"github.com/openark/golib/log"
 	"github.com/openark/golib/sqlutils"
 )
@@ -25,6 +26,16 @@ const (
 	MaxTableNameLength   = 64
 	MaxDBPoolConnections = 3
 )
+
+// SupportsForShareNoWait reports whether the server supports MySQL's
+// FOR SHARE NOWAIT syntax for locking reads.
+func SupportsForShareNoWait(serverVersion string) bool {
+	if IsMariaDB(serverVersion) {
+		return false
+	}
+	parsed, err := version.NewVersion(serverVersion)
+	return err == nil && parsed.Segments()[0] >= 8
+}
 
 type ReplicationLagResult struct {
 	Key InstanceKey
