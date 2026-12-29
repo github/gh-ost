@@ -18,6 +18,28 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestSupportsForShareNoWait(t *testing.T) {
+	for _, tc := range []struct {
+		version string
+		want    bool
+	}{
+		{"5.7.44-log", false},
+		{"8.0.42", true},
+		{"8.0.41-32", true},
+		{"8.0.42-custom_build", true},
+		{"9.7.4", true},
+		{"9.7.4-vendor_build-log", true},
+		{"5.7.44-custom_build", false},
+		{"10.11.18-MariaDB-log", false},
+		{"5.5.5-10.11.18-MariaDB-log", false},
+		{"unknown", false},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			require.Equal(t, tc.want, SupportsForShareNoWait(tc.version))
+		})
+	}
+}
+
 type topologyTestNode struct {
 	version    string
 	masterKey  *InstanceKey

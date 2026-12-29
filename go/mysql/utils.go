@@ -26,6 +26,16 @@ const (
 	MaxDBPoolConnections = 3
 )
 
+// SupportsForShareNoWait reports whether the server supports MySQL's
+// FOR SHARE NOWAIT syntax for locking reads.
+func SupportsForShareNoWait(serverVersion string) bool {
+	if IsMariaDB(serverVersion) {
+		return false
+	}
+	parsed, err := parseMySQLVersion(serverVersion)
+	return err == nil && parsed.Segments()[0] >= 8
+}
+
 type ReplicationLagResult struct {
 	Key InstanceKey
 	Lag time.Duration

@@ -33,6 +33,17 @@ func IsMariaDB(mysqlVersion string) bool {
 	return strings.Contains(strings.ToLower(mysqlVersion), "mariadb")
 }
 
+// parseMySQLVersion accepts vendor build suffixes that are not valid semver.
+func parseMySQLVersion(serverVersion string) (*version.Version, error) {
+	parsed, err := version.NewVersion(serverVersion)
+	if err != nil {
+		if release, _, hasSuffix := strings.Cut(serverVersion, "-"); hasSuffix {
+			return version.NewVersion(release)
+		}
+	}
+	return parsed, err
+}
+
 func ReplicaTermFor(mysqlVersion string, term string) string {
 	// MariaDB reports versions >= 10, which compare greater than the 8.4
 	// cutoff, but it never adopted the new replica/source terminology. Keep
@@ -41,7 +52,7 @@ func ReplicaTermFor(mysqlVersion string, term string) string {
 		return term
 	}
 
-	vs, err := version.NewVersion(mysqlVersion)
+	vs, err := parseMySQLVersion(mysqlVersion)
 	if err != nil {
 		// default to returning the same term if we cannot determine the version
 		return term
