@@ -17,7 +17,6 @@ import (
 	"github.com/github/gh-ost/go/sql"
 
 	gomysql "github.com/go-sql-driver/mysql"
-	version "github.com/hashicorp/go-version"
 	"github.com/openark/golib/log"
 	"github.com/openark/golib/sqlutils"
 )
@@ -33,9 +32,7 @@ func SupportsForShareNoWait(serverVersion string) bool {
 	if IsMariaDB(serverVersion) {
 		return false
 	}
-	// MySQL build suffixes can contain characters that are invalid in semver.
-	release, _, _ := strings.Cut(serverVersion, "-")
-	parsed, err := version.NewVersion(release)
+	parsed, err := parseMySQLVersion(serverVersion)
 	return err == nil && parsed.Segments()[0] >= 8
 }
 
