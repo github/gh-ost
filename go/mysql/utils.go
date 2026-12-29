@@ -33,7 +33,9 @@ func SupportsForShareNoWait(serverVersion string) bool {
 	if IsMariaDB(serverVersion) {
 		return false
 	}
-	parsed, err := version.NewVersion(serverVersion)
+	// MySQL build suffixes can contain characters that are invalid in semver.
+	release, _, _ := strings.Cut(serverVersion, "-")
+	parsed, err := version.NewVersion(release)
 	return err == nil && parsed.Segments()[0] >= 8
 }
 

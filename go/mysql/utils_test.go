@@ -26,8 +26,12 @@ func TestSupportsForShareNoWait(t *testing.T) {
 		{"5.7.44-log", false},
 		{"8.0.42", true},
 		{"8.0.41-32", true},
+		{"8.0.42-custom_build", true},
 		{"9.7.4", true},
+		{"9.7.4-vendor_build-log", true},
+		{"5.7.44-custom_build", false},
 		{"10.11.18-MariaDB-log", false},
+		{"5.5.5-10.11.18-MariaDB-log", false},
 		{"unknown", false},
 	} {
 		t.Run(tc.version, func(t *testing.T) {
