@@ -1340,6 +1340,33 @@ func (suite *ApplierTestSuite) TestPanicOnWarningsInApplyIterationInsertQueryFai
 	suite.Require().Contains(applier.migrationContext.MigrationLastInsertSQLWarnings[0], "Warning: Data truncated for column 'name' at row 1")
 }
 
+func (suite *ApplierTestSuite) TestCreateChangelogTableStringColumnCollations() {
+	ctx := context.Background()
+
+	connectionConfig, err := getTestConnectionConfig(ctx, suite.mysqlContainer)
+	suite.Require().NoError(err)
+
+	migrationContext := newTestMigrationContext()
+	migrationContext.ApplierConnectionConfig = connectionConfig
+	migrationContext.SetConnectionConfig("innodb")
+
+	applier := NewApplier(migrationContext)
+	defer applier.Teardown()
+
+	suite.Require().NoError(applier.InitDBConnections())
+	suite.Require().NoError(applier.CreateChangelogTable())
+
+	for _, column := range []string{"hint", "value"} {
+		var collation string
+		err = suite.db.QueryRowContext(ctx,
+			"SELECT collation_name FROM information_schema.columns WHERE table_schema = ? AND table_name = ? AND column_name = ?",
+			testMysqlDatabase, migrationContext.GetChangelogTableName(), column,
+		).Scan(&collation)
+		suite.Require().NoError(err)
+		suite.Require().Equal("latin1_bin", collation)
+	}
+}
+
 func (suite *ApplierTestSuite) TestWriteCheckpoint() {
 	ctx := context.Background()
 

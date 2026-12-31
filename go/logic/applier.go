@@ -1001,11 +1001,13 @@ func (apl *Applier) CreateChangelogTable() error {
 	if err := apl.DropChangelogTable(); err != nil {
 		return err
 	}
+	// latin1_bin rather than ascii: some storage engines (e.g. XEngine) reject
+	// ascii collations on indexed string columns such as hint.
 	query := fmt.Sprintf(`create /* gh-ost */ table %s.%s (
 			id bigint unsigned auto_increment,
 			last_update timestamp not null DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-			hint varchar(64) charset ascii not null,
-			value varchar(4096) charset ascii not null,
+			hint varchar(64) charset latin1 collate latin1_bin not null,
+			value varchar(4096) charset latin1 collate latin1_bin not null,
 			primary key(id),
 			unique key hint_uidx(hint)
 		) auto_increment=256 comment='%s'`,
